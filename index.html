@@ -5522,6 +5522,10 @@
       border-bottom: 1px solid #f0f0f0;
     }
 
+    .sys-auth-cfg-tabs .sys-auth-cfg-main__actions {
+      margin-left: auto;
+    }
+
     .sys-auth-cfg-tab {
       position: relative;
       height: 40px;
@@ -5633,6 +5637,45 @@
 
     .sys-auth-cfg-main__actions .is-link.is-danger:hover {
       color: #ff7875;
+    }
+
+    .sys-auth-cfg-main__actions .picker-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: rgba(0, 0, 0, 0.65);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .sys-auth-cfg-main__actions .picker-check input {
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .sys-auth-cfg-main__actions .picker-check.is-disabled {
+      color: rgba(0, 0, 0, 0.25);
+      cursor: not-allowed;
+    }
+
+    .sys-auth-cfg-main__actions .picker-check input:disabled {
+      cursor: not-allowed;
+    }
+
+    .sys-auth-cfg-main__actions .picker-help {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      border: 1px solid rgba(0, 0, 0, 0.45);
+      border-radius: 50%;
+      color: rgba(0, 0, 0, 0.45);
+      font-size: 11px;
+      font-style: normal;
+      line-height: 1;
+      cursor: help;
     }
 
     .sys-auth-cfg-table-wrap {
@@ -13747,6 +13790,32 @@
     .op-flow-node--nested.op-flow-node--resource .op-flow-node-label {
       font-size: 12px;
       font-weight: 500;
+    }
+
+    .op-flow-task-children {
+      margin: 2px 0 6px 18px;
+      padding-left: 10px;
+      border-left: 1px dashed #d6e4ff;
+    }
+
+    .op-flow-task-child {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 20px;
+      font-size: 12px;
+      color: rgba(0, 0, 0, 0.55);
+      line-height: 1.4;
+      word-break: break-all;
+    }
+
+    .op-flow-task-child::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #91b9ff;
     }
 
     .op-flow-node--action {
@@ -28069,6 +28138,36 @@
       { id: "594000495091", name: "收入确认汇总任务", online: true, taskCount: 2, owner: "张万胜", range: "2026-03-15 00:00:00 - 2050-08-31 00:00:00", schedule: "每日04:45:00", editor: "张万胜", editTime: "2026-05-02 15:33:28", desc: "收入确认" },
     ];
 
+    const oitChildTaskNamesByFlow = {
+      "历史价格库汇总数据加工": ["yz_历史价格库汇总加工"],
+      "材料信息汇总": ["yz_材料信息采集", "yz_材料信息汇总加工"],
+      "材料结算汇总": ["yz_材料结算汇总"],
+      "分包结算明细同步": ["yz_分包结算明细同步"],
+      "合同变更数据抽取": ["yz_合同变更抽取任务", "yz_合同变更明细校验"],
+      "中标价格库更新": ["yz_中标价格库更新"],
+      "采购订单明细加工": ["yz_物资采购订单明细", "yz_采购订单明细校验", "yz_采购订单入库"],
+      "库存余额日汇总": ["yz_库存余额日汇总"],
+      "成本分摊计算任务": ["yz_项目成本分摊计算", "yz_成本分摊结果汇总"],
+      "项目主数据同步": ["yz_项目主数据同步"],
+      "费用归集明细加工": ["yz_费用归集明细加工"],
+      "收入确认汇总任务": ["yz_收入确认日汇总", "yz_收入确认结果校验"],
+    };
+
+    function getOitChildTaskNames(flowName) {
+      const mapped = oitChildTaskNamesByFlow[flowName];
+      if (mapped && mapped.length) return mapped;
+      const row = oitTaskFlowRows.find((item) => item.name === flowName);
+      const count = Math.max(1, Number(row && row.taskCount) || 1);
+      return Array.from({ length: count }, (_, i) => flowName + " · 任务" + (i + 1));
+    }
+
+    function getOpFlowTaskChildNames(leafId, resourceLabel) {
+      if (leafId !== "offline-integration-task" && leafId !== "offline-dev-task") return [];
+      const label = String(resourceLabel || "").trim();
+      if (!label || !oitTaskFlowRows.some((item) => item.name === label)) return [];
+      return getOitChildTaskNames(label);
+    }
+
     function oitStatusCellHtml(row) {
       const dotClass = "oit-status-dot" + (row.online ? " is-online" : "");
       const arrow = row.online ? "↑" : "↓";
@@ -29939,6 +30038,18 @@
                 clickCtx
               )
             );
+            const childTasks = getOpFlowTaskChildNames(leafId, res.label);
+            if (!childTasks.length) return;
+            const childWrap = document.createElement("div");
+            childWrap.className = "op-flow-task-children";
+            childTasks.forEach((name) => {
+              const child = document.createElement("div");
+              child.className = "op-flow-task-child";
+              child.textContent = name;
+              child.title = name;
+              childWrap.appendChild(child);
+            });
+            resWrap.appendChild(childWrap);
           });
           groupEl.appendChild(resWrap);
         }
@@ -36986,6 +37097,10 @@
     function mountSceneFlowResourcePicker(hostEl, options) {
       options = options || {};
       const initialFlowIds = Array.isArray(options.initialFlowIds) ? options.initialFlowIds : [];
+      const showDependencyOption = !!options.showDependencyOption;
+      const DEPENDENCY_TIP =
+        "离线集成、离线开发任务支持单一任务粒度打包。默认行为：迁出选中任务 + 其依赖任务；关闭该默认逻辑时，仅迁出选中任务。迁入至目标环境后出现的依赖异常，由用户自行排查解决";
+      let includeDependencies = true;
 
       const allFlows = getSysAuthSceneFlowItems()
         .slice()
@@ -37111,12 +37226,12 @@
         '<div class="sys-auth-cfg-tabs" role="tablist">' +
         '<button type="button" class="sys-auth-cfg-tab is-active" data-tab="pending" role="tab">待选<span class="sys-auth-cfg-tab__count" data-role="pending-count">(0)</span></button>' +
         '<button type="button" class="sys-auth-cfg-tab" data-tab="selected" role="tab">已选<span class="sys-auth-cfg-tab__count" data-role="selected-count">(0)</span></button>' +
+        '<div class="sys-auth-cfg-main__actions" data-role="tab-actions"></div>' +
         "</div>" +
         '<div class="sys-auth-cfg-main__toolbar">' +
         '<div class="sys-auth-cfg-main__filters">' +
         '<input class="sys-auth-cfg-main__search" type="search" placeholder="搜索流程名称" aria-label="搜索流程名称" />' +
         "</div>" +
-        '<div class="sys-auth-cfg-main__actions" data-role="tab-actions"></div>' +
         "</div>" +
         '<div class="sys-auth-cfg-table-wrap" data-role="flow-table"></div>';
 
@@ -37309,16 +37424,45 @@
 
         tabActionsEl.innerHTML = "";
         if (flowTab === "pending") {
-          const selectAllBtn = document.createElement("button");
-          selectAllBtn.type = "button";
-          selectAllBtn.className = "is-link";
-          selectAllBtn.textContent = "全选当前";
-          selectAllBtn.disabled = !getVisibleFlows().length;
-          selectAllBtn.addEventListener("click", () => {
-            addFlowsToSelected(getVisibleFlows());
+          if (showDependencyOption) {
+            const depToggle = document.createElement("label");
+            depToggle.className = "picker-check";
+            const depCb = document.createElement("input");
+            depCb.type = "checkbox";
+            depCb.checked = includeDependencies;
+            depCb.setAttribute("aria-label", "迁出依赖资源");
+            depCb.addEventListener("change", () => {
+              includeDependencies = depCb.checked;
+            });
+            const depHelp = document.createElement("span");
+            depHelp.className = "picker-help";
+            depHelp.textContent = "?";
+            depHelp.title = DEPENDENCY_TIP;
+            depHelp.setAttribute("aria-label", "迁出依赖资源说明");
+            depHelp.addEventListener("click", (e) => e.preventDefault());
+            depToggle.appendChild(depCb);
+            depToggle.appendChild(document.createTextNode("迁出依赖资源"));
+            depToggle.appendChild(depHelp);
+            tabActionsEl.appendChild(depToggle);
+          }
+          const selectAllToggle = document.createElement("label");
+          selectAllToggle.className = "picker-check";
+          const selectAllCb = document.createElement("input");
+          selectAllCb.type = "checkbox";
+          const visibleFlows = getVisibleFlows();
+          const checkedN = visibleFlows.filter((f) => selectedFlowMap.has(f.id)).length;
+          selectAllCb.checked = visibleFlows.length > 0 && checkedN === visibleFlows.length;
+          selectAllCb.indeterminate = checkedN > 0 && checkedN < visibleFlows.length;
+          selectAllCb.disabled = !visibleFlows.length;
+          if (selectAllCb.disabled) selectAllToggle.classList.add("is-disabled");
+          selectAllCb.addEventListener("change", () => {
+            if (selectAllCb.checked) addFlowsToSelected(visibleFlows);
+            else removeFlowsFromSelected(visibleFlows);
             renderFlowTable();
           });
-          tabActionsEl.appendChild(selectAllBtn);
+          selectAllToggle.appendChild(selectAllCb);
+          selectAllToggle.appendChild(document.createTextNode("全选当前"));
+          tabActionsEl.appendChild(selectAllToggle);
         } else {
           const clearBtn = document.createElement("button");
           clearBtn.type = "button";
@@ -37472,6 +37616,9 @@
         getSelectedFlows,
         getSelectedFlowIds: function () {
           return getSelectedFlows().map((f) => f.id);
+        },
+        getIncludeDependencies: function () {
+          return includeDependencies;
         },
         focusSearch: function () {
           window.setTimeout(() => flowSearch.focus(), 0);
@@ -39417,6 +39564,7 @@
             time: formatNow(),
             flowIds: flows.map((f) => f.id),
             flowCount: flows.length,
+            includeDependencies: picker.getIncludeDependencies(),
             flows: flows.map((f) => ({
               id: f.id,
               name: getBpDisplayTitle(f),
@@ -39439,7 +39587,10 @@
         create.appendChild(ft);
         root.appendChild(create);
 
-        picker = mountSceneFlowResourcePicker(pickerHost, { initialFlowIds: [] });
+        picker = mountSceneFlowResourcePicker(pickerHost, {
+          initialFlowIds: [],
+          showDependencyOption: true,
+        });
         window.setTimeout(() => nameInput.focus(), 0);
       }
 
@@ -39502,6 +39653,19 @@
         meta.appendChild(nameVal);
         meta.appendChild(statusLab);
         meta.appendChild(statusVal);
+        if (isExport) {
+          const depLab = document.createElement("div");
+          depLab.className = "mig-detail-meta__label";
+          depLab.textContent = "迁出依赖资源";
+          const depVal = document.createElement("div");
+          depVal.className = "mig-detail-meta__value";
+          depVal.textContent =
+            row.includeDependencies !== false
+              ? "是（迁出选中任务 + 其依赖任务）"
+              : "否（仅迁出选中任务）";
+          meta.appendChild(depLab);
+          meta.appendChild(depVal);
+        }
         basicSection.appendChild(basicTitle);
         basicSection.appendChild(meta);
         body.appendChild(basicSection);
